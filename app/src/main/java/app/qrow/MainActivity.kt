@@ -1,6 +1,7 @@
 package app.qrow
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.*
@@ -66,6 +68,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +88,10 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
     private lateinit var db: Db
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguage.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         enableEdgeToEdge()
@@ -152,8 +159,15 @@ private fun formatName(format: Int): String = when (format) {
     Barcode.FORMAT_DATA_MATRIX -> "Data Matrix"
     Barcode.FORMAT_PDF417 -> "PDF417"
     Barcode.FORMAT_AZTEC -> "Aztec"
-    else -> "Другое"
+    else -> FORMAT_OTHER
 }
+
+// В базе хранится нейтральное значение, а перевод подставляется при показе и экспорте.
+// "Другое" оставлено для записей, сохранённых версиями до 1.0.3.
+private const val FORMAT_OTHER = "Other"
+
+private fun displayFormat(context: Context, format: String): String =
+    if (format == FORMAT_OTHER || format == "Другое") context.getString(R.string.format_other) else format
 
 // ---------- Корневой экран ----------
 
@@ -164,6 +178,7 @@ private fun App(db: Db) {
     var scans by remember { mutableStateOf(db.all()) }
     var lastScanned by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(value = false) }
+    var showLanguage by remember { mutableStateOf(value = false) }
 
     // Защита от повторной записи одного и того же кода подряд
     val lastValue = remember { arrayOf<String?>(null) }
@@ -192,7 +207,7 @@ private fun App(db: Db) {
                 NavigationBarItem(
                     selected = tab == 0, onClick = { tab = 0 },
                     icon = { Icon(Icons.Rounded.QrCodeScanner, null) },
-                    label = { Text("Сканер") },
+                    label = { Text(stringResource(R.string.tab_scanner)) },
                 )
                 NavigationBarItem(
                     selected = tab == 1, onClick = { tab = 1 },
@@ -203,7 +218,7 @@ private fun App(db: Db) {
                             },
                         ) { Icon(Icons.Rounded.TableChart, null) }
                     },
-                    label = { Text("Таблица") },
+                    label = { Text(stringResource(R.string.tab_table)) },
                 )
             }
         },
@@ -212,7 +227,7 @@ private fun App(db: Db) {
                 ExtendedFloatingActionButton(
                     onClick = { exportXlsx(context, scans) },
                     icon = { Icon(Icons.Rounded.FileDownload, null) },
-                    text = { Text("Экспорт в Excel") },
+                    text = { Text(stringResource(R.string.export_excel)) },
                 )
             }
         }
@@ -220,22 +235,38 @@ private fun App(db: Db) {
         // Камера заходит под статус-бар, поэтому сверху отступ не применяем
         Box(Modifier.padding(bottom = padding.calculateBottomPadding()).fillMaxSize()) {
             if (tab == 0) {
-                ScannerScreen(lastScanned, ::onScan)
+                ScannerScreen(lastScanned, ::onScan, onLanguage = { showLanguage = true })
             } else {
                 TableScreen(
                     scans = scans,
                     onDelete = { id -> db.delete(id); scans = db.all() },
+                    onLanguage = { showLanguage = true },
                 ) { confirmClear = true }
             }
         }
+    }
+
+    if (showLanguage) {
+        val current = AppLanguage.get(context)
+        LanguageDialog(
+            current = current,
+            onSelect = { lang ->
+                showLanguage = false
+                if (lang != current) {
+                    AppLanguage.set(context, lang)
+                    (context as? Activity)?.recreate()
+                }
+            },
+            onDismiss = { showLanguage = false }
+        )
     }
 
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             icon = { Icon(Icons.Rounded.DeleteSweep, null) },
-            title = { Text("Очистить таблицу?") },
-            text = { Text("Будут удалены все записи (${scans.size}). Это нельзя отменить.") },
+            title = { Text(stringResource(R.string.clear_title)) },
+            text = { Text(stringResource(R.string.clear_message, scans.size)) },
             confirmButton = {
                 TextButton(onClick = {
                     db.clear()
@@ -243,17 +274,55 @@ private fun App(db: Db) {
                     lastValue[0] = null
                     lastScanned = null
                     confirmClear = false
-                }) { Text("Удалить") }
+                }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Отмена") } }
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) }
+            }
         )
     }
+}
+
+// ---------- Выбор языка ----------
+
+@Composable
+private fun LanguageDialog(current: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+    val options = listOf(
+        AppLanguage.SYSTEM to stringResource(R.string.language_system),
+        AppLanguage.EN to stringResource(R.string.language_en),
+        AppLanguage.RU to stringResource(R.string.language_ru),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Language, null) },
+        title = { Text(stringResource(R.string.language)) },
+        text = {
+            Column {
+                options.forEach { (code, label) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onSelect(code) }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = code == current, onClick = { onSelect(code) })
+                        Spacer(Modifier.width(8.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
 }
 
 // ---------- Сканер ----------
 
 @Composable
-private fun ScannerScreen(lastScanned: String?, onScan: (String, String) -> Unit) {
+private fun ScannerScreen(
+    lastScanned: String?,
+    onScan: (String, String) -> Unit,
+    onLanguage: () -> Unit
+) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(
@@ -280,16 +349,16 @@ private fun ScannerScreen(lastScanned: String?, onScan: (String, String) -> Unit
                 )
             }
             Spacer(Modifier.height(24.dp))
-            Text("Нужен доступ к камере", style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.camera_needed), style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             Text(
-                "Камера используется только для считывания QR-кодов.",
+                stringResource(R.string.camera_explain),
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(24.dp))
             Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }) {
-                Text("Разрешить")
+                Text(stringResource(R.string.allow))
             }
         }
         return
@@ -339,18 +408,20 @@ private fun ScannerScreen(lastScanned: String?, onScan: (String, String) -> Unit
             ) {
                 Icon(
                     if (torchOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                    contentDescription = "Фонарик"
+                    contentDescription = stringResource(R.string.flashlight)
                 )
             }
             Text(
-                "Наведите камеру на QR-код",
+                stringResource(R.string.point_camera),
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center,
                 color = Color.White,
                 style = MaterialTheme.typography.titleMedium
             )
-            // Пустышка той же ширины, чтобы подсказка оставалась по центру
-            Spacer(Modifier.size(48.dp))
+            // Справа кнопка языка; её ширина равна ширине кнопки фонарика, подсказка остаётся по центру
+            FilledTonalIconButton(onClick = onLanguage, colors = overlayButtons) {
+                Icon(Icons.Rounded.Language, contentDescription = stringResource(R.string.language))
+            }
         }
 
         if (maxZoom > 1.05f) {
@@ -413,7 +484,7 @@ private fun ScannerScreen(lastScanned: String?, onScan: (String, String) -> Unit
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            "Добавлено в таблицу",
+                            stringResource(R.string.added_to_table),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -522,7 +593,12 @@ private fun CameraPreview(onScan: (String, String) -> Unit, onCamera: (Camera) -
 // ---------- Таблица ----------
 
 @Composable
-private fun TableScreen(scans: List<Scan>, onDelete: (Long) -> Unit, onClear: () -> Unit) {
+private fun TableScreen(
+    scans: List<Scan>,
+    onDelete: (Long) -> Unit,
+    onLanguage: () -> Unit,
+    onClear: () -> Unit
+) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
 
@@ -532,16 +608,24 @@ private fun TableScreen(scans: List<Scan>, onDelete: (Long) -> Unit, onClear: ()
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Записи", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (scans.isEmpty()) "Пока ничего не отсканировано" else "Всего: ${scans.size}",
+                    stringResource(R.string.records),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    if (scans.isEmpty()) stringResource(R.string.nothing_scanned)
+                    else stringResource(R.string.total, scans.size),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            IconButton(onClick = onLanguage) {
+                Icon(Icons.Rounded.Language, contentDescription = stringResource(R.string.language))
+            }
             if (scans.isNotEmpty()) {
                 FilledTonalIconButton(onClick = onClear) {
-                    Icon(Icons.Rounded.DeleteSweep, contentDescription = "Очистить таблицу")
+                    Icon(Icons.Rounded.DeleteSweep, contentDescription = stringResource(R.string.clear_table_cd))
                 }
             }
         }
@@ -560,10 +644,10 @@ private fun TableScreen(scans: List<Scan>, onDelete: (Long) -> Unit, onClear: ()
                     )
                 }
                 Spacer(Modifier.height(20.dp))
-                Text("Здесь появятся ваши коды", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.empty_title), style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Перейдите на вкладку «Сканер» и наведите камеру на QR-код.",
+                    stringResource(R.string.empty_hint),
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -583,7 +667,7 @@ private fun TableScreen(scans: List<Scan>, onDelete: (Long) -> Unit, onClear: ()
                     scan = scan,
                     onCopy = {
                         clipboard.setText(AnnotatedString(scan.content))
-                        Toast.makeText(context, "Скопировано", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.copied), Toast.LENGTH_SHORT).show()
                     },
                     onDelete = { onDelete(scan.id) }
                 )
@@ -632,7 +716,7 @@ private fun ScanCard(number: Int, scan: Scan, onCopy: () -> Unit, onDelete: () -
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                     ) {
                         Text(
-                            scan.format,
+                            displayFormat(LocalContext.current, scan.format),
                             Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -648,7 +732,7 @@ private fun ScanCard(number: Int, scan: Scan, onCopy: () -> Unit, onDelete: () -
             }
             IconButton(onClick = onDelete) {
                 Icon(
-                    Icons.Rounded.Close, contentDescription = "Удалить запись",
+                    Icons.Rounded.Close, contentDescription = stringResource(R.string.delete_record),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -665,19 +749,28 @@ private fun exportXlsx(context: Context, scans: List<Scan>) {
         val file = File(dir, "qrow_$stamp.xlsx")
         // В файле — по порядку сканирования (старые сверху)
         val rows = scans.reversed().mapIndexed { i, s ->
-            listOf((i + 1).toString(), dateFmtFull().format(Date(s.ts)), s.content, s.format)
+            listOf(
+                (i + 1).toString(), dateFmtFull().format(Date(s.ts)), s.content,
+                displayFormat(context, s.format)
+            )
         }
-        file.outputStream().use {
-            XlsxWriter.write(it, listOf("№", "Дата и время", "Данные", "Тип"), rows)
-        }
+        val header = listOf(
+            context.getString(R.string.col_number),
+            context.getString(R.string.col_datetime),
+            context.getString(R.string.col_data),
+            context.getString(R.string.col_type)
+        )
+        file.outputStream().use { XlsxWriter.write(it, header, rows) }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(send, "Экспорт в Excel"))
+        context.startActivity(Intent.createChooser(send, context.getString(R.string.export_excel)))
     } catch (e: Exception) {
-        Toast.makeText(context, "Не удалось экспортировать: ${e.message}", Toast.LENGTH_LONG).show()
+        Toast.makeText(
+            context, context.getString(R.string.export_failed, e.message.orEmpty()), Toast.LENGTH_LONG
+        ).show()
     }
 }

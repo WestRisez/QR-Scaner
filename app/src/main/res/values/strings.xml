@@ -1,3 +1,40 @@
 <resources>
     <string name="app_name">QRow</string>
+
+    <string name="tab_scanner">Scanner</string>
+    <string name="tab_table">Table</string>
+    <string name="export_excel">Export to Excel</string>
+
+    <string name="clear_title">Clear the table?</string>
+    <string name="clear_message">All records (%1$d) will be deleted. This can\'t be undone.</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="camera_needed">Camera access is needed</string>
+    <string name="camera_explain">The camera is used only to read QR codes.</string>
+    <string name="allow">Allow</string>
+    <string name="flashlight">Flashlight</string>
+    <string name="point_camera">Point the camera at a QR code</string>
+    <string name="added_to_table">Added to the table</string>
+
+    <string name="records">Records</string>
+    <string name="nothing_scanned">Nothing scanned yet</string>
+    <string name="total">Total: %1$d</string>
+    <string name="clear_table_cd">Clear the table</string>
+    <string name="empty_title">Your codes will appear here</string>
+    <string name="empty_hint">Go to the Scanner tab and point the camera at a QR code.</string>
+    <string name="copied">Copied</string>
+    <string name="delete_record">Delete record</string>
+
+    <string name="language">Language</string>
+    <string name="language_system">System default</string>
+    <string name="language_en" translatable="false">English</string>
+    <string name="language_ru" translatable="false">Русский</string>
+
+    <string name="format_other">Other</string>
+    <string name="export_failed">Couldn\'t export: %1$s</string>
+    <string name="col_number">№</string>
+    <string name="col_datetime">Date and time</string>
+    <string name="col_data">Data</string>
+    <string name="col_type">Type</string>
 </resources>
