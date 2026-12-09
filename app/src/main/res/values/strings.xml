@@ -15,6 +15,17 @@
     <string name="scan_vibration">Vibration on scan</string>
     <string name="close">Close</string>
     <string name="skip_duplicates">Skip duplicates</string>
+    <string name="search_hint">Search records</string>
+    <string name="clear_search">Clear search</string>
+    <string name="found">Found: %1$d of %2$d</string>
+    <string name="nothing_found">Nothing found</string>
+    <string name="open_in_sheets">Open in a spreadsheet app</string>
+    <string name="no_sheets_app">No app found to open spreadsheets</string>
+    <string name="rate_app">Rate on Google Play</string>
+    <string name="send_feedback">Feedback and suggestions</string>
+    <string name="feedback_subject">QRow feedback</string>
+    <string name="no_mail_app">No email app found. Address copied: %1$s</string>
+    <string name="no_browser">Couldn\'t open Google Play</string>
     <string name="already_in_table">Already in the table</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>

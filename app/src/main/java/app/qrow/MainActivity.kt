@@ -2,8 +2,12 @@ package app.qrow
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -37,11 +41,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -50,11 +57,15 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Mail
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -253,11 +264,24 @@ private fun App(db: Db) {
         },
         floatingActionButton = {
             if ((tab == 1) && scans.isNotEmpty()) {
-                ExtendedFloatingActionButton(
-                    onClick = { exportXlsx(context, scans) },
-                    icon = { Icon(Icons.Rounded.FileDownload, null) },
-                    text = { Text(stringResource(R.string.export_excel)) },
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SmallFloatingActionButton(
+                        onClick = { exportXlsx(context, scans, open = true) },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = stringResource(R.string.open_in_sheets)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    ExtendedFloatingActionButton(
+                        onClick = { exportXlsx(context, scans) },
+                        icon = { Icon(Icons.Rounded.FileDownload, null) },
+                        text = { Text(stringResource(R.string.export_excel)) },
+                    )
+                }
             }
         }
     ) { padding ->
@@ -372,7 +396,7 @@ private fun SettingsDialog(
         icon = { Icon(Icons.Rounded.Settings, null) },
         title = { Text(stringResource(R.string.settings)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 SwitchRow(stringResource(R.string.scan_sound), sound, onSound)
                 SwitchRow(stringResource(R.string.scan_vibration), vibration, onVibration)
                 SwitchRow(stringResource(R.string.skip_duplicates), skipDuplicates, onSkipDuplicates)
@@ -400,12 +424,75 @@ private fun SettingsDialog(
                         Text(label, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider()
+                Spacer(Modifier.height(4.dp))
+                val context = LocalContext.current
+                ActionRow(Icons.Rounded.Star, stringResource(R.string.rate_app)) { openRatePage(context) }
+                ActionRow(Icons.Rounded.Mail, stringResource(R.string.send_feedback)) { sendFeedback(context) }
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
         }
     )
+}
+
+@Composable
+private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(12.dp))
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Icon(
+            Icons.AutoMirrored.Rounded.OpenInNew, null,
+            Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+// Страница приложения в Google Play (для отладочной сборки открываем ту же, что и у релиза)
+private const val PLAY_APP_ID = "app.qrow"
+private const val FEEDBACK_EMAIL = "zakharov.studio.official@gmail.com"
+
+private fun openRatePage(context: Context) {
+    try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$PLAY_APP_ID")))
+    } catch (e: ActivityNotFoundException) {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$PLAY_APP_ID"))
+            )
+        } catch (e2: ActivityNotFoundException) {
+            Toast.makeText(context, context.getString(R.string.no_browser), Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+private fun sendFeedback(context: Context) {
+    val version = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    } catch (e: Exception) {
+        ""
+    }
+    val body = "\n\n---\nQRow $version, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}"
+    val mail = Intent(Intent.ACTION_SENDTO).apply {
+        data = Uri.parse("mailto:")
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(FEEDBACK_EMAIL))
+        putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.feedback_subject))
+        putExtra(Intent.EXTRA_TEXT, body)
+    }
+    try {
+        context.startActivity(mail)
+    } catch (e: ActivityNotFoundException) {
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("email", FEEDBACK_EMAIL))
+        Toast.makeText(context, context.getString(R.string.no_mail_app, FEEDBACK_EMAIL), Toast.LENGTH_LONG).show()
+    }
 }
 
 // ---------- Сканер ----------
@@ -694,6 +781,12 @@ private fun TableScreen(
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    val q = query.trim()
+    val visible = if (q.isEmpty()) scans else scans.filter {
+        it.content.contains(q, ignoreCase = true) ||
+            displayFormat(context, it.format).contains(q, ignoreCase = true)
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(
@@ -707,8 +800,11 @@ private fun TableScreen(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    if (scans.isEmpty()) stringResource(R.string.nothing_scanned)
-                    else stringResource(R.string.total, scans.size),
+                    when {
+                        scans.isEmpty() -> stringResource(R.string.nothing_scanned)
+                        q.isNotEmpty() -> stringResource(R.string.found, visible.size, scans.size)
+                        else -> stringResource(R.string.total, scans.size)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -748,12 +844,40 @@ private fun TableScreen(
             return@Column
         }
 
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            placeholder = { Text(stringResource(R.string.search_hint)) },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear_search))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(28.dp)
+        )
+
+        if (visible.isEmpty()) {
+            Text(
+                stringResource(R.string.nothing_found),
+                Modifier.fillMaxWidth().padding(32.dp),
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            return@Column
+        }
+
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(scans, key = { it.id }) { scan ->
+            items(visible, key = { it.id }) { scan ->
+                // Номер берём из полного списка, чтобы при поиске он не менялся
                 val number = scans.size - scans.indexOf(scan)
                 ScanCard(
                     number = number,
@@ -835,7 +959,7 @@ private fun ScanCard(number: Int, scan: Scan, onCopy: () -> Unit, onDelete: () -
 
 // ---------- Экспорт ----------
 
-private fun exportXlsx(context: Context, scans: List<Scan>) {
+private fun exportXlsx(context: Context, scans: List<Scan>, open: Boolean = false) {
     try {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
@@ -855,12 +979,24 @@ private fun exportXlsx(context: Context, scans: List<Scan>) {
         )
         file.outputStream().use { XlsxWriter.write(it, header, rows) }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        if (open) {
+            // Открыть файл прямо в приложении для таблиц (Google Таблицы, Excel и т. п.)
+            val view = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(view, context.getString(R.string.open_in_sheets)))
+        } else {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(Intent.createChooser(send, context.getString(R.string.export_excel)))
         }
-        context.startActivity(Intent.createChooser(send, context.getString(R.string.export_excel)))
+    } catch (e: ActivityNotFoundException) {
+        Toast.makeText(context, context.getString(R.string.no_sheets_app), Toast.LENGTH_LONG).show()
     } catch (e: Exception) {
         Toast.makeText(
             context, context.getString(R.string.export_failed, e.message.orEmpty()), Toast.LENGTH_LONG

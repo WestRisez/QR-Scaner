@@ -15,6 +15,17 @@
     <string name="scan_vibration">Вибрация при сканировании</string>
     <string name="close">Закрыть</string>
     <string name="skip_duplicates">Не добавлять дубликаты</string>
+    <string name="search_hint">Поиск по записям</string>
+    <string name="clear_search">Очистить поиск</string>
+    <string name="found">Найдено: %1$d из %2$d</string>
+    <string name="nothing_found">Ничего не найдено</string>
+    <string name="open_in_sheets">Открыть в приложении для таблиц</string>
+    <string name="no_sheets_app">Не найдено приложение для открытия таблиц</string>
+    <string name="rate_app">Оценить в Google Play</string>
+    <string name="send_feedback">Отзыв и предложения</string>
+    <string name="feedback_subject">Отзыв о QRow</string>
+    <string name="no_mail_app">Почтовое приложение не найдено. Адрес скопирован: %1$s</string>
+    <string name="no_browser">Не удалось открыть Google Play</string>
     <string name="already_in_table">Уже есть в таблице</string>
     <string name="delete">Удалить</string>
     <string name="cancel">Отмена</string>
