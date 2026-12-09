@@ -6,7 +6,16 @@
     <string name="export_excel">Экспорт в Excel</string>
 
     <string name="clear_title">Очистить таблицу?</string>
-    <string name="clear_message">Будут удалены все записи (%1$d). Это нельзя отменить.</string>
+    <string name="clear_message">Будут удалены все записи (%1$d).</string>
+    <string name="undo">Отменить</string>
+    <string name="record_deleted">Запись удалена</string>
+    <string name="table_cleared">Таблица очищена</string>
+    <string name="settings">Настройки</string>
+    <string name="scan_sound">Звук при сканировании</string>
+    <string name="scan_vibration">Вибрация при сканировании</string>
+    <string name="close">Закрыть</string>
+    <string name="skip_duplicates">Не добавлять дубликаты</string>
+    <string name="already_in_table">Уже есть в таблице</string>
     <string name="delete">Удалить</string>
     <string name="cancel">Отмена</string>
 

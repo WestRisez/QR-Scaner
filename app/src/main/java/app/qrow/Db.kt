@@ -45,6 +45,26 @@ class Db(context: Context) : SQLiteOpenHelper(context, "qr.db", null, 1) {
         writableDatabase.delete("scans", "id = ?", arrayOf(id.toString()))
     }
 
+    /** Возвращает ранее удалённые записи с прежними номерами, временем и порядком (для «Отменить»). */
+    fun restore(scans: List<Scan>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (s in scans) {
+                val values = ContentValues().apply {
+                    put("id", s.id)
+                    put("ts", s.ts)
+                    put("content", s.content)
+                    put("format", s.format)
+                }
+                db.insertWithOnConflict("scans", null, values, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     fun clear() {
         writableDatabase.delete("scans", null, null)
     }

@@ -6,7 +6,16 @@
     <string name="export_excel">Export to Excel</string>
 
     <string name="clear_title">Clear the table?</string>
-    <string name="clear_message">All records (%1$d) will be deleted. This can\'t be undone.</string>
+    <string name="clear_message">All records (%1$d) will be deleted.</string>
+    <string name="undo">Undo</string>
+    <string name="record_deleted">Record deleted</string>
+    <string name="table_cleared">Table cleared</string>
+    <string name="settings">Settings</string>
+    <string name="scan_sound">Sound on scan</string>
+    <string name="scan_vibration">Vibration on scan</string>
+    <string name="close">Close</string>
+    <string name="skip_duplicates">Skip duplicates</string>
+    <string name="already_in_table">Already in the table</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
 

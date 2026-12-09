@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -81,6 +82,7 @@ import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.io.File
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -178,7 +180,25 @@ private fun App(db: Db) {
     var scans by remember { mutableStateOf(db.all()) }
     var lastScanned by remember { mutableStateOf<String?>(null) }
     var confirmClear by remember { mutableStateOf(value = false) }
-    var showLanguage by remember { mutableStateOf(value = false) }
+    var showSettings by remember { mutableStateOf(value = false) }
+    var soundOn by remember { mutableStateOf(AppSettings.sound(context)) }
+    var vibrationOn by remember { mutableStateOf(AppSettings.vibration(context)) }
+    var skipDuplicates by remember { mutableStateOf(AppSettings.skipDuplicates(context)) }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    // Показывает сообщение с кнопкой «Отменить»; предыдущее сообщение закрывается
+    fun showUndo(message: String, onUndo: () -> Unit) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val result = snackbar.showSnackbar(
+                message = message,
+                actionLabel = context.getString(R.string.undo),
+                duration = SnackbarDuration.Long
+            )
+            if (result == SnackbarResult.ActionPerformed) onUndo()
+        }
+    }
 
     // Защита от повторной записи одного и того же кода подряд
     val lastValue = remember { arrayOf<String?>(null) }
@@ -194,14 +214,23 @@ private fun App(db: Db) {
         }
         lastValue[0] = content
         lastTime[0] = now
+        if (skipDuplicates && scans.any { it.content == content }) {
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar(context.getString(R.string.already_in_table))
+            }
+            return
+        }
         db.insert(content, format)
         scans = db.all()
         lastScanned = content
-        tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+        if (soundOn) tone.startTone(ToneGenerator.TONE_PROP_BEEP, 120)
+        if (vibrationOn) AppSettings.vibrate(context)
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
@@ -235,29 +264,49 @@ private fun App(db: Db) {
         // Камера заходит под статус-бар, поэтому сверху отступ не применяем
         Box(Modifier.padding(bottom = padding.calculateBottomPadding()).fillMaxSize()) {
             if (tab == 0) {
-                ScannerScreen(lastScanned, ::onScan, onLanguage = { showLanguage = true })
+                ScannerScreen(lastScanned, ::onScan, onLanguage = { showSettings = true })
             } else {
                 TableScreen(
                     scans = scans,
-                    onDelete = { id -> db.delete(id); scans = db.all() },
-                    onLanguage = { showLanguage = true },
+                    onDelete = { id ->
+                        val removed = scans.firstOrNull { it.id == id }
+                        db.delete(id)
+                        scans = db.all()
+                        if (removed != null) {
+                            showUndo(context.getString(R.string.record_deleted)) {
+                                db.restore(listOf(removed))
+                                scans = db.all()
+                            }
+                        }
+                    },
+                    onLanguage = { showSettings = true },
                 ) { confirmClear = true }
             }
         }
     }
 
-    if (showLanguage) {
+    if (showSettings) {
         val current = AppLanguage.get(context)
-        LanguageDialog(
-            current = current,
+        SettingsDialog(
+            currentLanguage = current,
+            sound = soundOn,
+            vibration = vibrationOn,
+            skipDuplicates = skipDuplicates,
+            onSkipDuplicates = { skipDuplicates = it; AppSettings.setSkipDuplicates(context, it) },
+            onSound = { soundOn = it; AppSettings.setSound(context, it) },
+            onVibration = {
+                vibrationOn = it
+                AppSettings.setVibration(context, it)
+                if (it) AppSettings.vibrate(context)
+            },
             onSelect = { lang ->
-                showLanguage = false
+                showSettings = false
                 if (lang != current) {
                     AppLanguage.set(context, lang)
                     (context as? Activity)?.recreate()
                 }
             },
-            onDismiss = { showLanguage = false }
+            onDismiss = { showSettings = false }
         )
     }
 
@@ -269,11 +318,16 @@ private fun App(db: Db) {
             text = { Text(stringResource(R.string.clear_message, scans.size)) },
             confirmButton = {
                 TextButton(onClick = {
+                    val backup = scans
                     db.clear()
                     scans = emptyList()
                     lastValue[0] = null
                     lastScanned = null
                     confirmClear = false
+                    showUndo(context.getString(R.string.table_cleared)) {
+                        db.restore(backup)
+                        scans = db.all()
+                    }
                 }) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = {
@@ -283,10 +337,31 @@ private fun App(db: Db) {
     }
 }
 
-// ---------- Выбор языка ----------
+// ---------- Настройки ----------
 
 @Composable
-private fun LanguageDialog(current: String, onSelect: (String) -> Unit, onDismiss: () -> Unit) {
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun SettingsDialog(
+    currentLanguage: String,
+    sound: Boolean,
+    vibration: Boolean,
+    skipDuplicates: Boolean,
+    onSound: (Boolean) -> Unit,
+    onVibration: (Boolean) -> Unit,
+    onSkipDuplicates: (Boolean) -> Unit,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
     val options = listOf(
         AppLanguage.SYSTEM to stringResource(R.string.language_system),
         AppLanguage.EN to stringResource(R.string.language_en),
@@ -294,24 +369,42 @@ private fun LanguageDialog(current: String, onSelect: (String) -> Unit, onDismis
     )
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Rounded.Language, null) },
-        title = { Text(stringResource(R.string.language)) },
+        icon = { Icon(Icons.Rounded.Settings, null) },
+        title = { Text(stringResource(R.string.settings)) },
         text = {
             Column {
+                SwitchRow(stringResource(R.string.scan_sound), sound, onSound)
+                SwitchRow(stringResource(R.string.scan_vibration), vibration, onVibration)
+                SwitchRow(stringResource(R.string.skip_duplicates), skipDuplicates, onSkipDuplicates)
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Rounded.Language, null,
+                        Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        stringResource(R.string.language),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 options.forEach { (code, label) ->
                     Row(
                         Modifier.fillMaxWidth().clickable { onSelect(code) }.padding(vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(selected = code == current, onClick = { onSelect(code) })
+                        RadioButton(selected = code == currentLanguage, onClick = { onSelect(code) })
                         Spacer(Modifier.width(8.dp))
                         Text(label, style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
         },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.close)) }
+        }
     )
 }
 
@@ -420,7 +513,7 @@ private fun ScannerScreen(
             )
             // Справа кнопка языка; её ширина равна ширине кнопки фонарика, подсказка остаётся по центру
             FilledTonalIconButton(onClick = onLanguage, colors = overlayButtons) {
-                Icon(Icons.Rounded.Language, contentDescription = stringResource(R.string.language))
+                Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings))
             }
         }
 
@@ -621,7 +714,7 @@ private fun TableScreen(
                 )
             }
             IconButton(onClick = onLanguage) {
-                Icon(Icons.Rounded.Language, contentDescription = stringResource(R.string.language))
+                Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings))
             }
             if (scans.isNotEmpty()) {
                 FilledTonalIconButton(onClick = onClear) {
