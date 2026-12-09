@@ -8,3 +8,6 @@ captures/
 .cxx/
 *.apk
 *.aab
+
+store/raw/
+app/release/
